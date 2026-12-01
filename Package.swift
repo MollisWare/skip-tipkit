@@ -6,26 +6,21 @@ let package = Package(
     defaultLocalization: "en",
     platforms: [.iOS(.v17), .macOS(.v14), .tvOS(.v17), .watchOS(.v10), .macCatalyst(.v17)],
     products: [
-        .library(name: "SkipTipKit", targets: ["SkipTipKit"]),
+        .library(name: "SkipTipKit", type: .dynamic, targets: ["SkipTipKit"]),
     ],
     dependencies: [
         .package(url: "https://github.com/skiptools/skip.git", from: "1.9.4"),
-        .package(url: "https://github.com/skiptools/skip-ui.git", from: "1.59.0")
+        .package(url: "https://github.com/skiptools/skip-fuse.git", from: "1.0.3"),
+        .package(url: "https://github.com/skiptools/skip-fuse-ui.git", from: "1.0.0")
     ],
     targets: [
-        .target(name: "SkipTipKit", dependencies: [.product(name: "SkipUI", package: "skip-ui")], plugins: [.plugin(name: "skipstone", package: "skip")]),
-        .testTarget(name: "SkipTipKitTests", dependencies: ["SkipTipKit", .product(name: "SkipTest", package: "skip")], plugins: [.plugin(name: "skipstone", package: "skip")]),
+        .target(name: "SkipTipKit", dependencies: [
+            .product(name: "SkipFuse", package: "skip-fuse"),
+            .product(name: "SkipFuseUI", package: "skip-fuse-ui")
+        ], plugins: [.plugin(name: "skipstone", package: "skip")]),
+        .testTarget(name: "SkipTipKitTests", dependencies: [
+            "SkipTipKit",
+            .product(name: "SkipTest", package: "skip")
+        ], plugins: [.plugin(name: "skipstone", package: "skip")]),
     ]
 )
-
-if Context.environment["SKIP_BRIDGE"] ?? "0" != "0" {
-    package.dependencies += [.package(url: "https://github.com/skiptools/skip-fuse-ui.git", from: "1.0.0")]
-    package.targets.forEach({ target in
-        target.dependencies += [.product(name: "SkipFuseUI", package: "skip-fuse-ui")]
-    })
-    // all library types must be dynamic to support bridging
-    package.products = package.products.map({ product in
-        guard let libraryProduct = product as? Product.Library else { return product }
-        return .library(name: libraryProduct.name, type: .dynamic, targets: libraryProduct.targets)
-    })
-}

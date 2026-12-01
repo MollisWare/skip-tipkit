@@ -1,5 +1,4 @@
 // Copyright 2025–2026 Skip
-#if !SKIP_BRIDGE
 import Foundation
 
 /// How soon after one tip was shown another may be shown.
@@ -12,6 +11,8 @@ public enum TipsDisplayFrequency: Int, Sendable {
     case daily = 86400
     /// At most one new tip per week.
     case weekly = 604800
+    /// At most one new tip per 30 days.
+    case monthly = 2592000
 
     /// The minimum number of seconds between two different tips.
     public var interval: Double { Double(rawValue) }
@@ -195,4 +196,3 @@ public final class TipsEngine {
         sessionTipID = nil
     }
 }
-#endif
