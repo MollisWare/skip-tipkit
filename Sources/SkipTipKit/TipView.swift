@@ -133,6 +133,24 @@ public extension View {
     }
 }
 
+public extension View {
+    /// Shows `tip` next to this view.
+    ///
+    /// SkipUI does not support SwiftUI popovers on Android, so there the tip is shown inline,
+    /// above this view when `arrowEdge` is `.bottom` and below it otherwise.
+    func popoverTip<T: Tip>(_ tip: T, arrowEdge: Edge = .top, action: ((Tips.Action) -> Void)? = nil) -> some View {
+        VStack(spacing: 8.0) {
+            if arrowEdge == .bottom {
+                TipView(tip, action: action)
+                self
+            } else {
+                self
+                TipView(tip, action: action)
+            }
+        }
+    }
+}
+
 /// An inline tip. Shows nothing while the tip is not eligible.
 public struct TipView<T: Tip>: View {
     private let tip: T
@@ -158,7 +176,7 @@ public struct TipView<T: Tip>: View {
                 close: { runtime.invalidate(tip) },
                 perform: { chosen in
                     action?(chosen)
-                    runtime.invalidate(tip)
+                    runtime.invalidate(tip, reason: .actionPerformed)
                 })
             Group {
                 if let customStyle = customStyle {

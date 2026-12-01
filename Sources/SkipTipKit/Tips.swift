@@ -44,9 +44,19 @@ public extension Tip {
         TipsRuntime.shared.shouldDisplay(self)
     }
 
+    /// Where the tip is in its life.
+    @MainActor var status: Tips.Status {
+        TipsRuntime.shared.status(self)
+    }
+
+    /// A stream that yields whenever the tip's status changes.
+    @MainActor var statusUpdates: AsyncStream<Tips.Status> {
+        TipsRuntime.shared.statusUpdates(for: self)
+    }
+
     /// Ends the tip for good, until ``Tips/resetDatastore()``.
     @MainActor func invalidate(reason: Tips.InvalidationReason) {
-        TipsRuntime.shared.invalidate(self)
+        TipsRuntime.shared.invalidate(self, reason: reason)
     }
 }
 
@@ -72,20 +82,55 @@ public enum Tips {
         }
     }
 
-    /// A condition on a tip. Build one with ``Rule/donations(of:atLeast:)`` or ``Rule/when(_:)``.
+    /// A condition on a tip. Build one with ``Rule/donations(of:atLeast:)`` or ``Rule/parameter(_:equals:)``.
     public struct Rule: Sendable {
         let isSatisfied: @Sendable @MainActor (TipsEngine) -> Bool
 
+        /// A rule satisfied while `parameter` equals `value`.
+        public static func parameter<Value: Codable & Equatable & Sendable>(_ parameter: Parameter<Value>, equals value: Value) -> Rule {
+            return Rule(isSatisfied: { _ in parameter.value == value })
+        }
+
         /// A rule satisfied once `event` was donated at least `count` times.
-        public static func donations<DonationValue: Codable & Hashable & Sendable>(of event: Event<DonationValue>, atLeast count: Int) -> Rule {
+        public static func donations(of event: Event<EmptyDonation>, atLeast count: Int) -> Rule {
             let id = event.id
             return Rule(isSatisfied: { engine in engine.donationCount(event: id) >= count })
         }
+    }
 
-        /// A rule satisfied while `condition` returns true.
-        public static func when(_ condition: @escaping @Sendable @MainActor () -> Bool) -> Rule {
-            return Rule(isSatisfied: { _ in condition() })
+    /// A value an app sets to tell tips about its state, for use in ``Rule/parameter(_:equals:)``.
+    public final class Parameter<Value: Codable & Equatable & Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: Value
+
+        init(_ initial: Value) {
+            self.stored = initial
         }
+
+        /// The current value. Setting it re-evaluates tips that depend on it.
+        public var value: Value {
+            get {
+                lock.lock()
+                defer { lock.unlock() }
+                return stored
+            }
+            set {
+                lock.lock()
+                stored = newValue
+                lock.unlock()
+                Task { @MainActor in TipsRuntime.shared.parameterChanged() }
+            }
+        }
+    }
+
+    /// Where a tip is in its life.
+    public enum Status: Sendable, Equatable {
+        /// Not eligible yet.
+        case pending
+        /// Eligible to be shown.
+        case available
+        /// Ended for good.
+        case invalidated(InvalidationReason)
     }
 
     /// A button on a tip.
@@ -103,7 +148,7 @@ public enum Tips {
     }
 
     /// Why a tip was invalidated.
-    public enum InvalidationReason: Sendable {
+    public enum InvalidationReason: Sendable, Equatable {
         /// The user closed the tip.
         case tipClosed
         /// The user performed the tip's action.
@@ -196,6 +241,33 @@ public enum Tips {
     }
 }
 
+public extension Tips.Event where DonationValue == Tips.EmptyDonation {
+    /// Records that the event happened.
+    func donate() async {
+        await donate(Tips.EmptyDonation())
+    }
+}
+
+/// Stores the value of a ``Tips/Parameter``; use as `@Parameter static var isSignedIn = false`.
+@propertyWrapper
+public struct Parameter<Value: Codable & Equatable & Sendable>: Sendable {
+    private let box: Tips.Parameter<Value>
+
+    /// Creates a parameter with its initial value.
+    public init(wrappedValue: Value) {
+        self.box = Tips.Parameter(wrappedValue)
+    }
+
+    /// The current value.
+    public var wrappedValue: Value {
+        get { box.value }
+        nonmutating set { box.value = newValue }
+    }
+
+    /// The parameter itself, for use in rules.
+    public var projectedValue: Tips.Parameter<Value> { box }
+}
+
 /// The shared state behind the API: the rules engine plus what views observe.
 @Observable @MainActor
 final class TipsRuntime {
@@ -206,6 +278,45 @@ final class TipsRuntime {
     private var forcedIDs: [String] = []
     /// Bumped on every change so views re-evaluate.
     private(set) var revision = 0
+
+    private var reasons: [String: Tips.InvalidationReason] = [:]
+    private var observerList: [UUID: @MainActor () -> Void] = [:]
+
+    func parameterChanged() {
+        revision += 1
+        notifyObservers()
+    }
+
+    func status(_ tip: some Tip) -> Tips.Status {
+        _ = revision
+        if let reason = reasons[tip.id] { return .invalidated(reason) }
+        return shouldDisplay(tip) ? .available : .pending
+    }
+
+    func statusUpdates(for tip: some Tip) -> AsyncStream<Tips.Status> {
+        let id = tip.id
+        let current = status(tip)
+        return AsyncStream { continuation in
+            continuation.yield(current)
+            let token = UUID()
+            var last = current
+            observerList[token] = { [tip] in
+                let next = TipsRuntime.shared.status(tip)
+                if next != last {
+                    last = next
+                    continuation.yield(next)
+                }
+            }
+            continuation.onTermination = { _ in
+                Task { @MainActor in TipsRuntime.shared.observerList.removeValue(forKey: token) }
+            }
+            _ = id
+        }
+    }
+
+    private func notifyObservers() {
+        for observer in observerList.values { observer() }
+    }
 
     func setDisplayFrequency(_ frequency: TipsDisplayFrequency) {
         engine.displayFrequency = frequency
@@ -225,6 +336,7 @@ final class TipsRuntime {
     func donate(event: String) {
         engine.donate(event: event)
         revision += 1
+        notifyObservers()
     }
 
     func shouldDisplay(_ tip: some Tip) -> Bool {
@@ -246,13 +358,16 @@ final class TipsRuntime {
         revision += 1
     }
 
-    func invalidate(_ tip: some Tip) {
+    func invalidate(_ tip: some Tip, reason: Tips.InvalidationReason = .tipClosed) {
         engine.invalidate(id: tip.id)
+        reasons[tip.id] = reason
         revision += 1
+        notifyObservers()
     }
 
     func reset() {
         engine.reset()
+        reasons = [:]
         forced = nil
         forcedIDs = []
         revision += 1
