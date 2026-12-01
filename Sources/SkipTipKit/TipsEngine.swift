@@ -1,4 +1,5 @@
 // Copyright 2025–2026 Skip
+#if !SKIP_BRIDGE
 import Foundation
 
 /// How soon after one tip was shown another may be shown.
@@ -17,7 +18,7 @@ public enum TipsDisplayFrequency: Int, Sendable {
 }
 
 /// Persistence for ``TipsEngine``: counters and timestamps keyed by string.
-public protocol TipsStore: AnyObject {
+protocol TipsStore: AnyObject {
     /// The counter stored under `key`, or 0.
     func count(for key: String) -> Int
     /// Stores `value` under `key`.
@@ -31,30 +32,30 @@ public protocol TipsStore: AnyObject {
 }
 
 /// Keeps tip state in `UserDefaults`.
-public final class UserDefaultsTipsStore: TipsStore {
+final class UserDefaultsTipsStore: TipsStore {
     private let defaults: UserDefaults
 
-    public init(defaults: UserDefaults = UserDefaults.standard) {
+    init(defaults: UserDefaults = UserDefaults.standard) {
         self.defaults = defaults
     }
 
-    public func count(for key: String) -> Int {
+    func count(for key: String) -> Int {
         return defaults.integer(forKey: key)
     }
 
-    public func setCount(_ value: Int, for key: String) {
+    func setCount(_ value: Int, for key: String) {
         defaults.set(value, forKey: key)
     }
 
-    public func timestamp(for key: String) -> Double {
+    func timestamp(for key: String) -> Double {
         return defaults.double(forKey: key)
     }
 
-    public func setTimestamp(_ value: Double, for key: String) {
+    func setTimestamp(_ value: Double, for key: String) {
         defaults.set(value, forKey: key)
     }
 
-    public func removeAll(withPrefix prefix: String) {
+    func removeAll(withPrefix prefix: String) {
         for key in defaults.dictionaryRepresentation().keys {
             if key.hasPrefix(prefix) {
                 defaults.removeObject(forKey: key)
@@ -64,30 +65,30 @@ public final class UserDefaultsTipsStore: TipsStore {
 }
 
 /// A store that lives only in memory, for tests.
-public final class InMemoryTipsStore: TipsStore {
+final class InMemoryTipsStore: TipsStore {
     private var counts: [String: Int] = [:]
     private var stamps: [String: Double] = [:]
 
-    public init() {
+    init() {
     }
 
-    public func count(for key: String) -> Int {
+    func count(for key: String) -> Int {
         return counts[key] ?? 0
     }
 
-    public func setCount(_ value: Int, for key: String) {
+    func setCount(_ value: Int, for key: String) {
         counts[key] = value
     }
 
-    public func timestamp(for key: String) -> Double {
+    func timestamp(for key: String) -> Double {
         return stamps[key] ?? 0.0
     }
 
-    public func setTimestamp(_ value: Double, for key: String) {
+    func setTimestamp(_ value: Double, for key: String) {
         stamps[key] = value
     }
 
-    public func removeAll(withPrefix prefix: String) {
+    func removeAll(withPrefix prefix: String) {
         for key in Array(counts.keys) {
             if key.hasPrefix(prefix) {
                 counts.removeValue(forKey: key)
@@ -119,10 +120,17 @@ public final class TipsEngine {
     ///   - store: Where state persists.
     ///   - displayFrequency: Minimum time between two different tips.
     ///   - now: The clock in seconds since 1970, injectable for tests.
-    public init(store: TipsStore, displayFrequency: TipsDisplayFrequency = .hourly, now: @escaping () -> Double = { Date().timeIntervalSince1970 }) {
+    init(store: TipsStore, displayFrequency: TipsDisplayFrequency = .hourly, now: @escaping () -> Double = { Date().timeIntervalSince1970 }) {
         self.store = store
         self.displayFrequency = displayFrequency
         self.now = now
+    }
+
+    /// Creates an engine that keeps its state in `UserDefaults`.
+    ///
+    /// - Parameter displayFrequency: Minimum time between two different tips.
+    public convenience init(displayFrequency: TipsDisplayFrequency = .hourly) {
+        self.init(store: UserDefaultsTipsStore(), displayFrequency: displayFrequency)
     }
 
     private func shownKey(_ id: String) -> String { return "skiptipkit.shown.\(id)" }
@@ -187,3 +195,4 @@ public final class TipsEngine {
         sessionTipID = nil
     }
 }
+#endif
