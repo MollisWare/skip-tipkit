@@ -139,15 +139,51 @@ public extension View {
     /// SkipUI does not support SwiftUI popovers on Android, so there the tip is shown inline,
     /// above this view when `arrowEdge` is `.bottom` and below it otherwise.
     func popoverTip<T: Tip>(_ tip: T, arrowEdge: Edge = .top, action: ((Tips.Action) -> Void)? = nil) -> some View {
-        VStack(spacing: 8.0) {
-            if arrowEdge == .bottom {
-                TipView(tip, action: action)
-                self
-            } else {
-                self
-                TipView(tip, action: action)
+        modifier(PopoverTipModifier(tip: tip, arrowEdge: arrowEdge, action: action))
+    }
+}
+
+/// Draws a tip as a bubble next to the view it is attached to, with an arrow pointing at it.
+///
+/// SkipUI has no SwiftUI `popover`, so on Android the bubble is an overlay of the target view. It floats over
+/// the content that follows the target, as a popover does, and takes no layout space. A parent that clips its
+/// children also clips the bubble.
+private struct PopoverTipModifier<T: Tip>: ViewModifier {
+    let tip: T
+    let arrowEdge: Edge
+    let action: ((Tips.Action) -> Void)?
+    @State private var runtime = TipsRuntime.shared
+    @Environment(\.tipBackground) private var background
+
+    func body(content: Content) -> some View {
+        // `arrowEdge: .top` means the arrow is on the bubble's top edge, so the bubble sits below the target.
+        let below = arrowEdge != .bottom
+        content
+            .zIndex(runtime.shouldDisplay(tip) ? 1.0 : 0.0)
+            .overlay(alignment: below ? .bottom : .top) {
+                if runtime.shouldDisplay(tip) {
+                    VStack(spacing: 0.0) {
+                        if below { arrow(pointingUp: true) }
+                        TipView(tip, action: action)
+                            .frame(width: 280.0)
+                            .shadow(radius: 12.0, y: 4.0)
+                        if !below { arrow(pointingUp: false) }
+                    }
+                    .alignmentGuide(below ? .bottom : .top) { d in
+                        below ? d[.top] - 4.0 : d[.bottom] + 4.0
+                    }
+                    .fixedSize()
+                }
             }
-        }
+    }
+
+    private func arrow(pointingUp: Bool) -> some View {
+        Rectangle()
+            .frame(width: 14.0, height: 14.0)
+            .rotationEffect(.degrees(45.0))
+            .frame(width: 14.0, height: 7.0, alignment: pointingUp ? .top : .bottom)
+            .clipped()
+            .foregroundStyle(background ?? AnyShapeStyle(Color.secondary.opacity(0.12)))
     }
 }
 
