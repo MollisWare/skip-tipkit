@@ -12,9 +12,22 @@ permissions:
   contents: write
 
 jobs:
+  # iOS, export, host tests and the native Android build on arm macOS, which cannot run the
+  # Android emulator (no nested virtualization). Same layout as skip-fuse-ui, which this module builds on.
   call-workflow:
     uses: skiptools/actions/.github/workflows/skip-framework.yml@v1
     with:
-      # A native (Fuse) module, like skip-bridge: arm macOS runs iOS and the host tests, and the emulator
-      # tests run in the Ubuntu leg of the matrix, which installs the Swift Android SDK the module needs.
-      runs-on: "['macos-26', 'ubuntu-24.04']"
+      runs-on: "['macos-26']"
+      run-android-tests: false
+  # Android emulator tests on Linux, from the transpiled Gradle project
+  android-emulator:
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    permissions:
+      contents: read
+    uses: skiptools/actions/.github/workflows/skip-framework.yml@v1
+    with:
+      runs-on: "['ubuntu-24.04']"
+      run-android-native-build: 'false'
+      run-local-tests: false
+      run-export: false
+      emulator-host-build: 'transpile'
