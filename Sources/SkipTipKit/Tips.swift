@@ -145,6 +145,14 @@ public enum Tips {
             self.id = id
             self.title = title
         }
+
+        /// Creates an action with a label built by a closure, as Apple's TipKit does.
+        ///
+        /// `perform` is accepted for source compatibility; handle the tap in the `action` of ``TipView``.
+        public init(id: String, perform: @escaping () -> Void = {}, _ title: () -> Text) {
+            self.id = id
+            self.title = title()
+        }
     }
 
     /// Why a tip was invalidated.
