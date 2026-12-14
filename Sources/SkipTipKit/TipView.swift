@@ -161,19 +161,23 @@ private struct PopoverTipModifier<T: Tip>: ViewModifier {
         content
             .zIndex(runtime.shouldDisplay(tip) ? 1.0 : 0.0)
             .overlay(alignment: below ? .bottom : .top) {
-                if runtime.shouldDisplay(tip) {
-                    VStack(spacing: 0.0) {
-                        if below { arrow(pointingUp: true) }
-                        TipView(tip, action: action)
-                            .frame(width: 280.0)
-                            .shadow(radius: 12.0, y: 4.0)
-                        if !below { arrow(pointingUp: false) }
+                // A zero-height anchor on the target's edge. The bubble is an overlay of the anchor, so it
+                // hangs outside the target without an alignment guide (SkipUI only supports horizontal ones).
+                Color.clear
+                    .frame(height: 0.0)
+                    .overlay(alignment: below ? .top : .bottom) {
+                        if runtime.shouldDisplay(tip) {
+                            VStack(spacing: 0.0) {
+                                if below { arrow(pointingUp: true) }
+                                TipView(tip, action: action)
+                                    .frame(width: 280.0)
+                                    .shadow(radius: 12.0, y: 4.0)
+                                if !below { arrow(pointingUp: false) }
+                            }
+                            .fixedSize()
+                            .offset(y: below ? 4.0 : -4.0)
+                        }
                     }
-                    .alignmentGuide(below ? VerticalAlignment.bottom : VerticalAlignment.top) { d in
-                        below ? d[VerticalAlignment.top] - 4.0 : d[VerticalAlignment.bottom] + 4.0
-                    }
-                    .fixedSize()
-                }
             }
     }
 
