@@ -14,3 +14,8 @@ permissions:
 jobs:
   call-workflow:
     uses: skiptools/actions/.github/workflows/skip-framework.yml@v1
+    with:
+      # The separate Ubuntu emulator job of the shared workflow runs without the Swift Android SDK
+      # ("No SDKs were installed ... skip android sdk install"), which this native module needs. The
+      # macOS job still builds the module for Android and runs its tests. '[]' turns the job off (documented input).
+      android-emulator-runs-on: '[]'
