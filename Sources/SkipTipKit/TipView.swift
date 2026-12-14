@@ -169,8 +169,8 @@ private struct PopoverTipModifier<T: Tip>: ViewModifier {
                             .shadow(radius: 12.0, y: 4.0)
                         if !below { arrow(pointingUp: false) }
                     }
-                    .alignmentGuide(below ? .bottom : .top) { d in
-                        below ? d[.top] - 4.0 : d[.bottom] + 4.0
+                    .alignmentGuide(below ? VerticalAlignment.bottom : VerticalAlignment.top) { d in
+                        below ? d[VerticalAlignment.top] - 4.0 : d[VerticalAlignment.bottom] + 4.0
                     }
                     .fixedSize()
                 }
