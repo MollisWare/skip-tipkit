@@ -1,6 +1,11 @@
 // Copyright 2025–2026 Skip
 import SwiftUI
 
+#if SKIP_BRIDGE
+import SkipBridge
+import SkipFuseUI
+#endif
+
 #if SKIP || !canImport(TipKit)
 
 /// What a ``TipViewStyle`` receives to draw a tip.
@@ -200,4 +205,29 @@ public struct TipView<T: Tip>: View {
         .onDisappear { runtime.didHide(tip) }
     }
 }
+
+#if SKIP_BRIDGE
+extension TipView: SkipUIBridging {
+    nonisolated public var Java_view: any SkipUI.View {
+        SkipBridge.assumeMainActorUnchecked {
+            tipComposeView(
+                state: self.$isTipAvailable,
+                environmentKeys: [
+                    self.$imageSize.key,
+                    self.$cornerRadius.key,
+                    self.$background.key,
+                    self.$customStyle.key
+                ]
+            ) { environment in
+                self.$imageSize.Java_syncEnvironmentSupport(environment[self.$imageSize.key])
+                self.$cornerRadius.Java_syncEnvironmentSupport(environment[self.$cornerRadius.key])
+                self.$background.Java_syncEnvironmentSupport(environment[self.$background.key])
+                self.$customStyle.Java_syncEnvironmentSupport(environment[self.$customStyle.key])
+                return self.body
+            }
+            .Java_viewOrEmpty
+        }
+    }
+}
+#endif
 #endif

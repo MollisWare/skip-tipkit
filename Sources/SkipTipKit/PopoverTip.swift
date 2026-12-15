@@ -57,14 +57,25 @@ public extension View {
         action: @escaping (Tips.Action) -> Void = { _ in }
     ) -> some View {
 
-        self.modifier(
-            PopoverTipModifier(
-                tip: tip,
-                arrowEdge: arrowEdge,
-                isPresented: isPresented,
-                action: action
-            )
+        let modifier = PopoverTipModifier(
+            tip: tip,
+            arrowEdge: arrowEdge,
+            isPresented: isPresented,
+            action: action
         )
+
+        #if SKIP_BRIDGE
+        return tipComposeView(
+            state: modifier.$isTipAvailable,
+            environmentKeys: [modifier.$cornerRadius.key, modifier.$background.key]
+        ) { environment in
+            modifier.$cornerRadius.Java_syncEnvironmentSupport(environment[modifier.$cornerRadius.key])
+            modifier.$background.Java_syncEnvironmentSupport(environment[modifier.$background.key])
+            return modifier.tipBody(content: self)
+        }
+        #else
+        return self.modifier(modifier)
+        #endif
     }
 }
 
@@ -97,6 +108,14 @@ struct PopoverTipModifier<T: Tip>: ViewModifier {
     /// - Parameter content: The content view to modify.
     /// - Returns: The modified view.
     func body(content: Content) -> some View {
+        self.tipBody(content: content)
+    }
+
+    /// Adds the popup and observes the tip's eligibility.
+    ///
+    /// - Parameter content: The content to modify.
+    /// - Returns: The modified view.
+    func tipBody<V: View>(content: V) -> some View {
         content.overlay {
             if self.showsTip {
                 let composer = TipPopupComposer(
@@ -125,8 +144,10 @@ struct PopoverTipModifier<T: Tip>: ViewModifier {
     }
 }
 
+#if !SKIP_BRIDGE
 #if SKIP
 // MARK: - Popup Content
+// SKIP @bridge
 struct TipPopupComposer: ContentComposer {
 
     // MARK: - Properties
@@ -134,6 +155,23 @@ struct TipPopupComposer: ContentComposer {
     let above: Bool
     let cornerRadius: Double
     let background: Any?
+
+    // MARK: - Initialization
+
+    /// Initializes a popup anchored to a view.
+    ///
+    /// - Parameters:
+    ///   - content: The view to display inside the bubble.
+    ///   - above: Indicates whether the bubble is placed above the anchor.
+    ///   - cornerRadius: The radius of the bubble's corners.
+    ///   - background: The background style of the bubble.
+    // SKIP @bridge
+    init(content: any View, above: Bool, cornerRadius: Double, background: Any?) {
+        self.content = content
+        self.above = above
+        self.cornerRadius = cornerRadius
+        self.background = background
+    }
 
     // MARK: - ContentComposer
 
@@ -346,5 +384,6 @@ private final class TipPositionProvider: PopupPositionProvider {
         return IntOffset(x: x, y: min(max(0, y), maxY))
     }
 }
+#endif
 #endif
 #endif

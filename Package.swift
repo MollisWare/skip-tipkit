@@ -1,9 +1,6 @@
 // swift-tools-version: 6.1
 import PackageDescription
 
-let bridgeMode = (Context.environment["SKIP_BRIDGE"] ?? "0") != "0"
-let fuseMode = Context.environment["SKIP_MODE"] == "fuse" || bridgeMode
-
 let package = Package(
     name: "skip-tipkit",
     defaultLocalization: "en",
@@ -32,13 +29,9 @@ let package = Package(
     ]
 )
 
-if fuseMode {
-    package.dependencies += [
-        .package(url: "https://github.com/skiptools/skip-fuse.git", from: "1.0.3"),
-        .package(url: "https://github.com/skiptools/skip-fuse-ui.git", from: "1.0.0")
-    ]
+if (Context.environment["SKIP_BRIDGE"] ?? "0") != "0" {
+    package.dependencies += [.package(url: "https://github.com/skiptools/skip-fuse-ui.git", from: "1.0.0")]
     package.targets.first { $0.name == "SkipTipKit" }?.dependencies += [
-        .product(name: "SkipFuse", package: "skip-fuse"),
         .product(name: "SkipFuseUI", package: "skip-fuse-ui")
     ]
 }

@@ -21,8 +21,6 @@ targets: [
 ]
 ```
 
-The same package and product support Skip Lite and Skip Fuse. Lite builds transpile the shared Swift sources. For Fuse, use `SKIP_MODE=fuse` for the Kotlin generation pass so it includes the native view bridges. Skip sets `SKIP_BRIDGE` during the subsequent Android Swift build.
-
 Then, in every file that uses tips, `import SkipTipKit` instead of `import TipKit`. Call `Tips.configure` once at launch, exactly as on iOS:
 
 ```swift
