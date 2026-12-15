@@ -21,7 +21,7 @@ targets: [
 ]
 ```
 
-`SkipTipKit` is a native (Fuse) Skip module, because tips are Swift types that your app conforms to. Your app module must therefore also be a native Skip module.
+`SkipTipKit` is a native (Fuse) Skip module, because tips are Swift types that your app conforms to. It is built and tested for native Skip apps.
 
 Then, in every file that uses tips, `import SkipTipKit` instead of `import TipKit`. Call `Tips.configure` once at launch, exactly as on iOS:
 
