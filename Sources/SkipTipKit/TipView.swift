@@ -1,7 +1,7 @@
 // Copyright 2025–2026 Skip
-#if !canImport(TipKit)
 import SwiftUI
-import SkipFuseUI
+
+#if SKIP || !canImport(TipKit)
 
 /// What a ``TipViewStyle`` receives to draw a tip.
 public struct TipViewStyleConfiguration {
@@ -11,6 +11,8 @@ public struct TipViewStyleConfiguration {
     public let message: Text?
     /// The tip's image, if any.
     public let image: Image?
+    /// The size of the image.
+    public let imageSize: Double
     /// The tip's actions.
     public let actions: [Tips.Action]
     /// Closes the tip.
@@ -28,9 +30,6 @@ public protocol TipViewStyle {
 
 /// The default look, modelled on TipKit's inline tip.
 public struct AutomaticTipViewStyle: TipViewStyle {
-    @Environment(\.tipImageSize) private var imageSize
-    @Environment(\.tipCornerRadius) private var cornerRadius
-
     public init() {
     }
 
@@ -40,7 +39,7 @@ public struct AutomaticTipViewStyle: TipViewStyle {
                 image
                     .resizable()
                     .scaledToFit()
-                    .frame(width: imageSize, height: imageSize)
+                    .frame(width: configuration.imageSize, height: configuration.imageSize)
                     .foregroundStyle(Color.accentColor)
             }
             VStack(alignment: .leading, spacing: 4.0) {
@@ -84,12 +83,20 @@ private struct TipCornerRadiusKey: EnvironmentKey {
     static let defaultValue: Double = 13.0
 }
 
+struct TipBackgroundValue {
+    let style: AnyShapeStyle?
+}
+
+struct TipStyleValue {
+    let makeBody: (@MainActor (TipViewStyleConfiguration) -> AnyView)?
+}
+
 private struct TipBackgroundKey: EnvironmentKey {
-    static let defaultValue: AnyShapeStyle? = nil
+    static let defaultValue = TipBackgroundValue(style: nil)
 }
 
 private struct TipStyleKey: EnvironmentKey {
-    static let defaultValue: (@MainActor (TipViewStyleConfiguration) -> AnyView)? = nil
+    static let defaultValue = TipStyleValue(makeBody: nil)
 }
 
 extension EnvironmentValues {
@@ -101,20 +108,25 @@ extension EnvironmentValues {
         get { self[TipCornerRadiusKey.self] }
         set { self[TipCornerRadiusKey.self] = newValue }
     }
-    var tipBackground: AnyShapeStyle? {
+    var tipBackground: TipBackgroundValue {
         get { self[TipBackgroundKey.self] }
         set { self[TipBackgroundKey.self] = newValue }
     }
-    var tipStyle: (@MainActor (TipViewStyleConfiguration) -> AnyView)? {
+
+    fileprivate var tipStyle: TipStyleValue {
         get { self[TipStyleKey.self] }
         set { self[TipStyleKey.self] = newValue }
     }
 }
 
 public extension View {
+
     /// Sets how tips in this view hierarchy are drawn.
     func tipViewStyle<S: TipViewStyle>(_ style: S) -> some View {
-        environment(\.tipStyle, { configuration in AnyView(style.makeBody(configuration: configuration)) })
+        let makeBody: @MainActor (TipViewStyleConfiguration) -> AnyView = { configuration in
+            AnyView(style.makeBody(configuration: configuration))
+        }
+        return environment(\.tipStyle, TipStyleValue(makeBody: makeBody))
     }
 
     /// Sets the size of tip images.
@@ -129,65 +141,7 @@ public extension View {
 
     /// Sets the background of tips.
     func tipBackground<S: ShapeStyle>(_ style: S) -> some View {
-        environment(\.tipBackground, AnyShapeStyle(style))
-    }
-}
-
-public extension View {
-    /// Shows `tip` next to this view.
-    ///
-    /// SkipUI does not support SwiftUI popovers on Android, so there the tip is shown inline,
-    /// above this view when `arrowEdge` is `.bottom` and below it otherwise.
-    func popoverTip<T: Tip>(_ tip: T, arrowEdge: Edge = .top, action: @escaping (Tips.Action) -> Void = { _ in }) -> some View {
-        modifier(PopoverTipModifier(tip: tip, arrowEdge: arrowEdge, action: action))
-    }
-}
-
-/// Draws a tip as a bubble next to the view it is attached to, with an arrow pointing at it.
-///
-/// SkipUI has no SwiftUI `popover`, so on Android the bubble is an overlay of the target view. It floats over
-/// the content that follows the target, as a popover does, and takes no layout space. A parent that clips its
-/// children also clips the bubble.
-private struct PopoverTipModifier<T: Tip>: ViewModifier {
-    let tip: T
-    let arrowEdge: Edge
-    let action: (Tips.Action) -> Void
-    @State private var runtime = TipsRuntime.shared
-    @Environment(\.tipBackground) private var background
-
-    func body(content: Content) -> some View {
-        // `arrowEdge: .top` means the arrow is on the bubble's top edge, so the bubble sits below the target.
-        let below = arrowEdge != .bottom
-        content
-            .zIndex(runtime.shouldDisplay(tip) ? 1.0 : 0.0)
-            .overlay(alignment: below ? .bottom : .top) {
-                // A zero-height anchor on the target's edge. The bubble is an overlay of the anchor, so it
-                // hangs outside the target without an alignment guide (SkipUI only supports horizontal ones).
-                Color.clear
-                    .frame(height: 0.0)
-                    .overlay(alignment: below ? .top : .bottom) {
-                        if runtime.shouldDisplay(tip) {
-                            VStack(spacing: 0.0) {
-                                if below { arrow(pointingUp: true) }
-                                TipView(tip, action: action)
-                                    .frame(width: 280.0)
-                                    .shadow(radius: 12.0, y: 4.0)
-                                if !below { arrow(pointingUp: false) }
-                            }
-                            .fixedSize()
-                            .offset(y: below ? 4.0 : -4.0)
-                        }
-                    }
-            }
-    }
-
-    private func arrow(pointingUp: Bool) -> some View {
-        Rectangle()
-            .frame(width: 14.0, height: 14.0)
-            .rotationEffect(.degrees(45.0))
-            .frame(width: 14.0, height: 7.0, alignment: pointingUp ? .top : .bottom)
-            .clipped()
-            .foregroundStyle(background ?? AnyShapeStyle(Color.secondary.opacity(0.12)))
+        environment(\.tipBackground, TipBackgroundValue(style: AnyShapeStyle(style)))
     }
 }
 
@@ -195,10 +149,11 @@ private struct PopoverTipModifier<T: Tip>: ViewModifier {
 public struct TipView<T: Tip>: View {
     private let tip: T
     private let action: (Tips.Action) -> Void
-    @State private var runtime = TipsRuntime.shared
-    @Environment(\.tipCornerRadius) private var cornerRadius
-    @Environment(\.tipBackground) private var background
-    @Environment(\.tipStyle) private var customStyle
+    @State var isTipAvailable = false
+    @Environment(\.tipImageSize) var imageSize
+    @Environment(\.tipCornerRadius) var cornerRadius
+    @Environment(\.tipBackground) var background
+    @Environment(\.tipStyle) var customStyle
 
     /// Creates a view for `tip`. `action` is called when one of the tip's actions is tapped.
     public init(_ tip: T, action: @escaping (Tips.Action) -> Void = { _ in }) {
@@ -207,28 +162,42 @@ public struct TipView<T: Tip>: View {
     }
 
     public var body: some View {
-        if runtime.shouldDisplay(tip) {
-            let configuration = TipViewStyleConfiguration(
-                title: tip.title,
-                message: tip.message,
-                image: tip.image,
-                actions: tip.actions,
-                close: { runtime.invalidate(tip) },
-                perform: { chosen in
-                    action(chosen)
-                    runtime.invalidate(tip, reason: .actionPerformed)
-                })
-            Group {
-                if let customStyle = customStyle {
-                    customStyle(configuration)
-                } else {
-                    AutomaticTipViewStyle().makeBody(configuration: configuration)
-                }
+        Group {
+            if self.isTipAvailable {
+                tipContent
             }
-            .background(background ?? AnyShapeStyle(Color.secondary.opacity(0.12)))
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .onAppear { runtime.didDisplay(tip) }
         }
+        .task(id: self.tip.id) {
+            for await status in self.tip.statusUpdates {
+                self.isTipAvailable = status == .available
+            }
+        }
+    }
+
+    private var tipContent: some View {
+        let runtime = TipsRuntime.shared
+        let configuration = TipViewStyleConfiguration(
+            title: tip.title,
+            message: tip.message,
+            image: tip.image,
+            imageSize: imageSize,
+            actions: tip.actions,
+            close: { runtime.invalidate(tip) },
+            perform: { chosen in
+                action(chosen)
+                runtime.invalidate(tip, reason: .actionPerformed)
+            })
+        return Group {
+            if let customStyle = customStyle.makeBody {
+                customStyle(configuration)
+            } else {
+                AutomaticTipViewStyle().makeBody(configuration: configuration)
+            }
+        }
+        .background(background.style ?? AnyShapeStyle(Color.secondary.opacity(0.12)))
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .onAppear { runtime.didDisplay(tip) }
+        .onDisappear { runtime.didHide(tip) }
     }
 }
 #endif

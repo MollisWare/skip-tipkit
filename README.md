@@ -12,7 +12,7 @@ Add the package and the product to the target that shows tips. Nothing else is n
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/MollisWare/skip-tipkit.git", from: "0.1.0"),
+    .package(url: "https://github.com/skiptools/skip-tipkit.git", from: "0.1.0"),
 ],
 targets: [
     .target(name: "MyTarget", dependencies: [
@@ -21,7 +21,7 @@ targets: [
 ]
 ```
 
-`SkipTipKit` is a native (Fuse) Skip module, because tips are Swift types that your app conforms to. It is built and tested for native Skip apps.
+The same package and product support Skip Lite and Skip Fuse. Lite builds transpile the shared Swift sources. For Fuse, use `SKIP_MODE=fuse` for the Kotlin generation pass so it includes the native view bridges. Skip sets `SKIP_BRIDGE` during the subsequent Android Swift build.
 
 Then, in every file that uses tips, `import SkipTipKit` instead of `import TipKit`. Call `Tips.configure` once at launch, exactly as on iOS:
 
@@ -94,7 +94,7 @@ or put the platform-specific rule behind `#if os(Android)`.
 
 ## Differences on Android
 
-- **Popovers are an overlay.** SkipUI has no SwiftUI popover, so `.popoverTip` draws a bubble with an arrow as an overlay of the view it is attached to. It takes no layout space and floats over what follows. Attach it to a view in the page content, not to a toolbar item, and not inside a container that clips its children, which would clip the bubble too. `arrowEdge: .bottom` puts the bubble above the view; any other value puts it below.
+- **Popovers.** Lite and Fuse use the same non-modal Compose popup, which can attach to views such as toolbar items. The bubble and its arrow share a single outline and shadow. `arrowEdge: .bottom` places the bubble above the view, and other values place it below.
 - **No `#Rule` macro**, see Rules above.
 - **Look.** The default look matches TipKit's. Use `.tipBackground`, `.tipCornerRadius` and `.tipViewStyle` to restyle tips; they behave the same on both platforms.
 

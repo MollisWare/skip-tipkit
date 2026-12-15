@@ -1,8 +1,8 @@
 // Copyright 2025–2026 Skip
-#if !canImport(TipKit)
-import Foundation
 import SwiftUI
-import SkipFuse
+
+#if SKIP || !canImport(TipKit)
+import Foundation
 
 /// The TipKit API for platforms where TipKit does not exist (Android).
 ///
@@ -26,19 +26,14 @@ public protocol Tip: Identifiable, Sendable {
 }
 
 public extension Tip {
+
     var id: String { String(describing: type(of: self)) }
     var message: Text? { nil }
     var image: Image? { nil }
     var actions: [Tips.Action] { [] }
     var rules: [Tips.Rule] { [] }
     var options: [any TipOption] { [] }
-}
 
-/// An option that changes how a tip is displayed.
-public protocol TipOption: Sendable {
-}
-
-public extension Tip {
     /// Whether the tip may be shown right now.
     @MainActor var shouldDisplay: Bool {
         TipsRuntime.shared.shouldDisplay(self)
@@ -60,11 +55,13 @@ public extension Tip {
     }
 }
 
+/// An option that changes how a tip is displayed.
+public protocol TipOption: Sendable { }
+
 /// Namespace for TipKit's supporting types.
 public enum Tips {
     /// Placeholder donation value for events without a payload.
-    public struct EmptyDonation: Codable, Hashable, Sendable {
-    }
+    public struct EmptyDonation: Codable, Hashable, Sendable { }
 
     /// Something that happened in the app that tips can depend on.
     public struct Event<DonationValue: Codable & Hashable & Sendable>: Sendable {
@@ -250,6 +247,7 @@ public enum Tips {
 }
 
 public extension Tips.Event where DonationValue == Tips.EmptyDonation {
+
     /// Records that the event happened.
     func donate() async {
         await donate(Tips.EmptyDonation())
@@ -276,33 +274,28 @@ public struct Parameter<Value: Codable & Equatable & Sendable>: Sendable {
     public var projectedValue: Tips.Parameter<Value> { box }
 }
 
-/// The shared state behind the API: the rules engine plus what views observe.
-@Observable @MainActor
+/// The shared state behind the tips API and display conditions.
+@MainActor
 final class TipsRuntime {
     static let shared = TipsRuntime()
 
     private let engine = TipsEngine()
     private var forced: Bool? = nil
     private var forcedIDs: [String] = []
-    /// Bumped on every change so views re-evaluate.
-    private(set) var revision = 0
 
     private var reasons: [String: Tips.InvalidationReason] = [:]
     private var observerList: [UUID: @MainActor () -> Void] = [:]
 
     func parameterChanged() {
-        revision += 1
         notifyObservers()
     }
 
     func status(_ tip: some Tip) -> Tips.Status {
-        _ = revision
         if let reason = reasons[tip.id] { return .invalidated(reason) }
         return shouldDisplay(tip) ? .available : .pending
     }
 
     func statusUpdates(for tip: some Tip) -> AsyncStream<Tips.Status> {
-        let id = tip.id
         let current = status(tip)
         return AsyncStream { continuation in
             continuation.yield(current)
@@ -318,7 +311,6 @@ final class TipsRuntime {
             continuation.onTermination = { _ in
                 Task { @MainActor in TipsRuntime.shared.observerList.removeValue(forKey: token) }
             }
-            _ = id
         }
     }
 
@@ -328,27 +320,25 @@ final class TipsRuntime {
 
     func setDisplayFrequency(_ frequency: TipsDisplayFrequency) {
         engine.displayFrequency = frequency
-        revision += 1
+        notifyObservers()
     }
 
     func setForced(_ value: Bool?) {
         forced = value
-        revision += 1
+        notifyObservers()
     }
 
     func setForcedIDs(_ ids: [String]) {
         forcedIDs = ids
-        revision += 1
+        notifyObservers()
     }
 
     func donate(event: String) {
         engine.donate(event: event)
-        revision += 1
         notifyObservers()
     }
 
     func shouldDisplay(_ tip: some Tip) -> Bool {
-        _ = revision
         if forcedIDs.contains(tip.id) { return true }
         if let forced = forced { return forced }
         var maxCount = 1
@@ -362,14 +352,19 @@ final class TipsRuntime {
     }
 
     func didDisplay(_ tip: some Tip) {
+        guard shouldDisplay(tip) else { return }
         engine.didDisplay(id: tip.id)
-        revision += 1
+        notifyObservers()
+    }
+
+    func didHide(_ tip: some Tip) {
+        engine.didHide(id: tip.id)
+        notifyObservers()
     }
 
     func invalidate(_ tip: some Tip, reason: Tips.InvalidationReason = .tipClosed) {
         engine.invalidate(id: tip.id)
         reasons[tip.id] = reason
-        revision += 1
         notifyObservers()
     }
 
@@ -378,7 +373,7 @@ final class TipsRuntime {
         reasons = [:]
         forced = nil
         forcedIDs = []
-        revision += 1
+        notifyObservers()
     }
 }
 #endif
