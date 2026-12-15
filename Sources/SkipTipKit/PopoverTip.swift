@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -254,7 +255,9 @@ struct TipPopupComposer: ContentComposer {
                 arrowOffset: arrowOffset,
                 cornerRadius: self.cornerRadius
             )
-            let background: any ShapeStyle = (self.background as? any ShapeStyle) ?? Color._background
+            let background: any ShapeStyle = (self.background as? any ShapeStyle) ?? Color(colorImpl: {
+                MenuDefaults.containerColor
+            })
 
             Box(modifier: Modifier.graphicsLayer {
                 let fraction = progress.value
