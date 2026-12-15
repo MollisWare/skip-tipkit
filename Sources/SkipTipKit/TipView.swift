@@ -138,7 +138,7 @@ public extension View {
     ///
     /// SkipUI does not support SwiftUI popovers on Android, so there the tip is shown inline,
     /// above this view when `arrowEdge` is `.bottom` and below it otherwise.
-    func popoverTip<T: Tip>(_ tip: T, arrowEdge: Edge = .top, action: ((Tips.Action) -> Void)? = nil) -> some View {
+    func popoverTip<T: Tip>(_ tip: T, arrowEdge: Edge = .top, action: @escaping (Tips.Action) -> Void = { _ in }) -> some View {
         modifier(PopoverTipModifier(tip: tip, arrowEdge: arrowEdge, action: action))
     }
 }
@@ -151,7 +151,7 @@ public extension View {
 private struct PopoverTipModifier<T: Tip>: ViewModifier {
     let tip: T
     let arrowEdge: Edge
-    let action: ((Tips.Action) -> Void)?
+    let action: (Tips.Action) -> Void
     @State private var runtime = TipsRuntime.shared
     @Environment(\.tipBackground) private var background
 
@@ -194,14 +194,14 @@ private struct PopoverTipModifier<T: Tip>: ViewModifier {
 /// An inline tip. Shows nothing while the tip is not eligible.
 public struct TipView<T: Tip>: View {
     private let tip: T
-    private let action: ((Tips.Action) -> Void)?
+    private let action: (Tips.Action) -> Void
     @State private var runtime = TipsRuntime.shared
     @Environment(\.tipCornerRadius) private var cornerRadius
     @Environment(\.tipBackground) private var background
     @Environment(\.tipStyle) private var customStyle
 
     /// Creates a view for `tip`. `action` is called when one of the tip's actions is tapped.
-    public init(_ tip: T, action: ((Tips.Action) -> Void)? = nil) {
+    public init(_ tip: T, action: @escaping (Tips.Action) -> Void = { _ in }) {
         self.tip = tip
         self.action = action
     }
@@ -215,7 +215,7 @@ public struct TipView<T: Tip>: View {
                 actions: tip.actions,
                 close: { runtime.invalidate(tip) },
                 perform: { chosen in
-                    action?(chosen)
+                    action(chosen)
                     runtime.invalidate(tip, reason: .actionPerformed)
                 })
             Group {
