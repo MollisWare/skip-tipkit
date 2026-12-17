@@ -182,6 +182,11 @@ public final class TipsEngine {
         store.setTimestamp(now(), for: TipsEngine.lastShownKey)
     }
 
+    /// Releases the active tip when its presentation goes away.
+    public func didHide(id: String) {
+        if sessionTipID == id { sessionTipID = nil }
+    }
+
     /// The tip is no longer needed (closed by the user or the feature was used).
     public func invalidate(id: String) {
         store.setCount(1, for: invalidatedKey(id))

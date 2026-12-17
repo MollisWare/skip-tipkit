@@ -33,6 +33,15 @@ final class TipsEngineTests: XCTestCase {
         XCTAssertFalse(e.shouldDisplay(id: "b"))
     }
 
+    func testHidingTipLetsTheNextTipAppearWithoutShowingTheFirstAgain() {
+        let engine = engine(frequency: .immediate)
+        engine.didDisplay(id: "a")
+        engine.didHide(id: "a")
+
+        XCTAssertFalse(engine.shouldDisplay(id: "a"))
+        XCTAssertTrue(engine.shouldDisplay(id: "b"))
+    }
+
     func testAnotherTipWaitsOutTheDisplayFrequency() {
         let store = InMemoryTipsStore()
         engine(store: store).didDisplay(id: "a")
